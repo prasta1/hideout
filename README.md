@@ -94,6 +94,10 @@ GitHub Pages redeploys automatically within ~30 seconds.
 - Forest polygon detection uses a ray-casting point-in-polygon algorithm — accurate for convex polygons, may have edge cases on complex shapes
 - POI data depends on OpenStreetMap coverage, which varies by region
 
+---
+
+*Last updated: May 2026*
+
 ## Potential next steps
 
 - Tune the scoring weights via a UI slider (concavity/canopy/ruggedness)

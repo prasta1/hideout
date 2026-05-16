@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HIDEOUT — Northeast Terrain Scanner</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&display=swap');
+
+  :root {
+    --bg: #0a0c0a;
+    --surface: #111411;
+    --border: #1e2a1e;
+    --accent: #4aff6e;
+    --accent-dim: #1a5c2a;
+    --warn: #ff6b35;
+    --text: #c8d4c8;
+    --text-dim: #5a6e5a;
+    --grid: rgba(74,255,110,0.04);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* grid texture */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  header {
+    position: relative;
+    z-index: 10;
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    background: rgba(10,12,10,0.95);
+    backdrop-filter: blur(10px);
+  }
+
+  .logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 34px;
+    color: var(--accent);
+    letter-spacing: 4px;
+    line-height: 1;
+  }
+
+  .logo span {
+    color: var(--text-dim);
+    font-size: 11px;
+    font-family: 'Space Mono', monospace;
+    letter-spacing: 2px;
+    display: block;
+    margin-top: 2px;
+  }
+
+  .header-controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex: 1;
+  }
+
+  .region-select {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    padding: 8px 12px;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .region-select:hover { border-color: var(--accent-dim); }
+
+  .scan-btn {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 16px;
+    letter-spacing: 2px;
+    padding: 8px 20px;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.1s;
+  }
+  .scan-btn:hover { opacity: 0.85; }
+  .scan-btn:active { transform: scale(0.98); }
+  .scan-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .run-btn {
+    background: var(--warn);
+    color: #000;
+    border: none;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 16px;
+    letter-spacing: 2px;
+    padding: 8px 20px;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.1s;
+    white-space: nowrap;
+  }
+  .run-btn:hover { opacity: 0.85; }
+  .run-btn:active { transform: scale(0.98); }
+  .run-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .tile-toggle-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 2px;
+    padding: 8px 12px;
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s;
+    white-space: nowrap;
+  }
+  .tile-toggle-btn:hover { border-color: var(--accent-dim); color: var(--accent); }
+
+  .mute-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 14px;
+    padding: 6px 10px;
+    cursor: pointer;
+    transition: border-color 0.2s, opacity 0.2s;
+    line-height: 1;
+  }
+  .mute-btn:hover { border-color: var(--accent-dim); }
+  .mute-btn.muted { opacity: 0.4; }
+
+  .status-bar {
+    margin-left: auto;
+    font-size: 10px;
+    color: var(--text-dim);
+    text-align: right;
+    line-height: 1.6;
+  }
+
+  .status-bar .live {
+    color: var(--accent);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    z-index: 1;
+  }
+
+  #map {
+    flex: 1;
+    background: #0d110d;
+  }
+
+  /* Dark map tiles via CSS filter — class-based for tile layer switching */
+  .tiles-osm { filter: brightness(0.5) saturate(0.3) hue-rotate(90deg); }
+  .tiles-sat { filter: brightness(0.45) saturate(0.5) contrast(1.1); }
+
+  .sidebar {
+    width: 280px;
+    background: rgba(10,12,10,0.97);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: width 0.3s ease;
+    position: relative;
+  }
+
+  .sidebar.collapsed {
+    width: 0;
+    border-left: none;
+  }
+
+  .sidebar-toggle {
+    position: absolute;
+    left: -32px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 1000;
+    width: 32px;
+    height: 48px;
+    background: rgba(10,12,10,0.97);
+    border: 1px solid var(--border);
+    border-right: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: var(--accent);
+    font-size: 14px;
+    transition: background 0.2s, color 0.2s;
+    user-select: none;
+  }
+
+  .sidebar-toggle:hover {
+    background: var(--accent-dim);
+    color: #fff;
+  }
+
+  .sidebar-toggle svg {
+    transition: transform 0.3s ease;
+  }
+
+  .sidebar.collapsed .sidebar-toggle svg {
+    transform: rotate(180deg);
+  }
+
+  .sidebar-header {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  .filter-row {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+
+  .filter-row label { flex-shrink: 0; text-transform: uppercase; }
+
+  .filter-slider {
+    flex: 1;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 3px;
+    background: var(--border);
+    outline: none;
+    cursor: pointer;
+  }
+  .filter-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+  }
+  .filter-slider::-moz-range-thumb {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: none;
+    cursor: pointer;
+  }
+  .filter-val {
+    width: 28px;
+    text-align: right;
+    color: var(--accent);
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+  }
+
+  .results-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+
+  .results-list::-webkit-scrollbar { width: 4px; }
+  .results-list::-webkit-scrollbar-track { background: transparent; }
+  .results-list::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .result-card {
+    border: 1px solid var(--border);
+    padding: 12px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .result-card::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--accent);
+    transform: scaleY(0);
+    transition: transform 0.2s;
+    transform-origin: bottom;
+  }
+
+  .result-card:hover {
+    border-color: var(--accent-dim);
+    background: rgba(74,255,110,0.03);
+  }
+
+  .result-card:hover::before { transform: scaleY(1); }
+
+  .result-card.active {
+    border-color: var(--accent);
+    background: rgba(74,255,110,0.06);
+  }
+  .result-card.active::before { transform: scaleY(1); }
+
+  .card-rank {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 28px;
+    color: var(--accent-dim);
+    line-height: 1;
+    float: right;
+  }
+
+  .card-label {
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .card-score {
+    font-size: 20px;
+    color: var(--accent);
+    font-family: 'Bebas Neue', sans-serif;
+    letter-spacing: 1px;
+  }
+
+  .card-score span {
+    font-size: 11px;
+    color: var(--text-dim);
+    font-family: 'Space Mono', monospace;
+  }
+
+  .card-coords {
+    font-size: 9px;
+    color: var(--text-dim);
+    margin-top: 6px;
+  }
+
+  .score-bar-wrap {
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .score-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 9px;
+  }
+
+  .score-label { color: var(--text-dim); width: 64px; flex-shrink: 0; }
+
+  .score-bar {
+    flex: 1;
+    height: 3px;
+    background: var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .score-bar-fill {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    background: var(--accent);
+    transition: width 0.6s ease;
+  }
+
+  .score-val { color: var(--text); width: 24px; text-align: right; }
+
+  .empty-state {
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 10px;
+    line-height: 2;
+  }
+
+  .empty-state .big {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 36px;
+    color: var(--border);
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  .log-panel {
+    border-top: 1px solid var(--border);
+    padding: 10px 14px;
+    font-size: 9px;
+    color: var(--text-dim);
+    line-height: 1.8;
+    max-height: 120px;
+    overflow-y: auto;
+    font-family: 'Space Mono', monospace;
+  }
+
+  .log-line { display: flex; gap: 8px; }
+  .log-time { color: var(--accent-dim); flex-shrink: 0; }
+  .log-msg { color: var(--text-dim); }
+  .log-msg.ok { color: var(--accent); }
+  .log-msg.warn { color: var(--warn); }
+
+  /* Map markers */
+  .hideout-marker {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 12px;
+    cursor: pointer;
+    transition: transform 0.15s;
+  }
+
+  .scan-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(10,12,10,0.7);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .scan-overlay.active {
+    opacity: 1;
+    pointer-events: all;
+  }
+
+  .scan-ring {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    border-top-color: transparent;
+    animation: spin 1s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .scan-label {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 20px;
+    letter-spacing: 4px;
+    color: var(--accent);
+  }
+
+  .scan-sub {
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+  }
+
+  .legend {
+    position: absolute;
+    bottom: 24px;
+    left: 12px;
+    z-index: 500;
+    background: rgba(10,12,10,0.9);
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    font-size: 9px;
+    color: var(--text-dim);
+    line-height: 2;
+    backdrop-filter: blur(8px);
+  }
+
+  .legend-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 13px;
+    letter-spacing: 2px;
+    color: var(--accent);
+    margin-bottom: 4px;
+  }
+
+  .legend-row { display: flex; gap: 8px; align-items: center; }
+  .legend-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    border: 1.5px solid var(--accent);
+    background: rgba(74,255,110,0.2);
+  }
+  .legend-dot.mid { opacity: 0.6; }
+  .legend-dot.low { opacity: 0.3; }
+
+  /* POI toggle panel */
+  .poi-panel {
+    position: absolute;
+    bottom: 24px;
+    right: 292px;
+    z-index: 500;
+    background: rgba(10,12,10,0.93);
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    font-size: 9px;
+    color: var(--text-dim);
+    backdrop-filter: blur(8px);
+    min-width: 170px;
+    transition: right 0.3s ease;
+  }
+  .sidebar.collapsed ~ .poi-panel,
+  .poi-panel.sidebar-collapsed { right: 12px; }
+  .poi-panel-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 13px;
+    letter-spacing: 2px;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .poi-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.15s;
+  }
+  .poi-toggle:hover { color: var(--text); }
+  .poi-toggle input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    border: 1.5px solid var(--text-dim);
+    background: transparent;
+    cursor: pointer;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .poi-toggle input[type="checkbox"]:checked {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+  .poi-toggle input[type="checkbox"]:checked::after {
+    content: '';
+    position: absolute;
+    left: 2px; top: 0;
+    width: 4px; height: 7px;
+    border: solid #000;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+  .poi-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .poi-label { letter-spacing: 1px; text-transform: uppercase; }
+  .poi-loading {
+    font-size: 8px;
+    color: var(--accent);
+    margin-left: auto;
+    animation: pulse 1.5s infinite;
+  }
+
+  /* POI map markers */
+  .poi-marker {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    border: 2px solid;
+    box-shadow: 0 0 6px rgba(0,0,0,0.5);
+    cursor: pointer;
+  }
+
+  /* ─── Bottom sheet handle (hidden on desktop) ─── */
+  .sheet-handle {
+    display: none;
+  }
+
+  /* ─── FAB run button (hidden on desktop) ─── */
+  .fab-run {
+    display: none;
+  }
+
+  /* ─── MOBILE RESPONSIVE ─── */
+  @media (max-width: 640px) {
+    *, *::before, *::after { touch-action: manipulation; }
+
+    /* Header — stack vertically, compact */
+    header {
+      flex-wrap: wrap;
+      padding: 8px 12px;
+      gap: 6px;
+    }
+    .logo {
+      font-size: 16px;
+      width: 100%;
+    }
+    .logo span { display: none; }
+    .header-controls {
+      width: 100%;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .region-select {
+      flex: 1;
+      min-height: 44px;
+      font-size: 13px;
+    }
+    .scan-btn {
+      min-height: 44px;
+      padding: 8px 14px;
+      font-size: 14px;
+    }
+    .run-btn { display: none; }
+    .tile-toggle-btn {
+      min-height: 44px;
+      font-size: 10px;
+      padding: 6px 8px;
+      letter-spacing: 1px;
+    }
+    .mute-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 6px;
+      font-size: 16px;
+    }
+    .status-bar {
+      width: 100%;
+      text-align: center;
+      font-size: 10px;
+      padding: 4px 0;
+    }
+
+    /* Map — full screen behind sheet */
+    .main {
+      flex-direction: column;
+    }
+    #map {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Sidebar → bottom sheet */
+    .sidebar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      width: 100% !important;
+      max-height: 70vh;
+      z-index: 1000;
+      border-top: 1px solid var(--border);
+      border-left: none;
+      transform: translateY(calc(100% - 48px));
+      transition: transform 0.3s ease;
+      border-radius: 12px 12px 0 0;
+      overflow: hidden;
+    }
+    .sidebar.sheet-peek {
+      transform: translateY(calc(100% - 220px));
+    }
+    .sidebar.sheet-open {
+      transform: translateY(0);
+      overflow-y: auto;
+    }
+    .sidebar.collapsed {
+      transform: translateY(calc(100% - 48px)) !important;
+    }
+    .sidebar-toggle { display: none; }
+
+    /* Sheet handle — visible on mobile */
+    .sheet-handle {
+      display: block;
+      width: 40px;
+      height: 4px;
+      background: var(--text-dim);
+      border-radius: 2px;
+      margin: 10px auto 6px;
+      cursor: grab;
+    }
+
+    /* Sidebar internals */
+    .sidebar-header {
+      font-size: 11px;
+      padding: 6px 12px;
+    }
+    .filter-row {
+      padding: 6px 12px;
+    }
+    .filter-slider {
+      height: 6px;
+      min-height: 44px;
+    }
+    .results-list {
+      padding: 6px;
+    }
+    .result-card {
+      padding: 10px 12px;
+      min-height: 44px;
+    }
+    .log-panel { display: none; }
+
+    /* FAB — visible on mobile */
+    .fab-run {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: fixed;
+      bottom: 60px;
+      right: 16px;
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background: var(--warn);
+      color: #000;
+      border: none;
+      font-family: 'Space Mono', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      z-index: 1001;
+      box-shadow: 0 4px 16px rgba(255,170,34,0.5);
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    .fab-run:active {
+      transform: scale(0.9);
+    }
+    .fab-run:disabled {
+      opacity: 0.4;
+      pointer-events: none;
+    }
+
+    /* Legend — reposition above sheet */
+    .legend {
+      bottom: 58px;
+      left: 8px;
+      font-size: 8px;
+      padding: 6px 8px;
+    }
+    .legend-title { font-size: 8px; }
+
+    /* POI panel — reposition */
+    .poi-panel, .poi-panel.sidebar-collapsed {
+      right: 8px !important;
+      top: auto;
+      bottom: 58px;
+      max-height: 30vh;
+      font-size: 9px;
+    }
+    .poi-toggle {
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+    }
+    .poi-label { font-size: 10px; }
+
+    /* Bigger map markers on mobile */
+    .leaflet-marker-icon:not(.poi-marker) {
+      width: 34px !important;
+      height: 34px !important;
+    }
+
+    /* Scan overlay text */
+    .scan-label { font-size: 18px; }
+    .scan-sub { font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">HIDEOUT<span>TERRAIN SCANNER v0.1 (a jason smith joint)</span></div>
+  <div class="header-controls">
+    <select class="region-select" id="regionSelect">
+      <optgroup label="New York">
+        <option value="adirondacks" selected>Adirondacks, NY</option>
+        <option value="catskills">Catskills, NY</option>
+      </optgroup>
+      <optgroup label="Maine">
+        <option value="maine_west">Western Maine Highlands</option>
+        <option value="maine_north">Northern Maine Woods</option>
+        <option value="maine_downeast">Downeast & Acadia</option>
+        <option value="maine_midcoast">Midcoast Hills</option>
+      </optgroup>
+      <optgroup label="New Hampshire">
+        <option value="nh_whites">White Mountains, NH</option>
+        <option value="nh_monadnock">Monadnock Region, NH</option>
+        <option value="nh_lakes">Lakes Region, NH</option>
+      </optgroup>
+      <optgroup label="Vermont">
+        <option value="vt_green">Green Mountains, VT</option>
+        <option value="vt_northeast">Northeast Kingdom, VT</option>
+      </optgroup>
+      <optgroup label="Massachusetts">
+        <option value="ma_berkshires">Berkshires, MA</option>
+        <option value="ma_centralhi">Central Highlands, MA</option>
+        <option value="ma_bluehills">Blue Hills & SE, MA</option>
+      </optgroup>
+      <optgroup label="Connecticut">
+        <option value="ct_litchfield">Litchfield Hills, CT</option>
+        <option value="ct_valley">CT River Valley, CT</option>
+      </optgroup>
+      <optgroup label="Rhode Island">
+        <option value="ri_west">Western RI Woods</option>
+      </optgroup>
+    </select>
+    <button class="scan-btn" id="scanBtn" onclick="runScan()">SCAN REGION</button>
+    <button class="run-btn" id="runBtn" onclick="runFromHere()">RUN! 5-0 COMIN'</button>
+    <button class="tile-toggle-btn" id="tileToggle" onclick="toggleTileMode()">MAP</button>
+    <button class="mute-btn" id="muteBtn" onclick="handleMuteToggle()" title="Toggle sound">🔊</button>
+  </div>
+  <div class="status-bar" id="statusBar">
+    SELECT REGION<br>
+    <span style="color:var(--text-dim)">READY</span>
+  </div>
+</header>
+
+<div class="main">
+  <div id="map">
+    <div class="scan-overlay" id="scanOverlay">
+      <div class="scan-ring"></div>
+      <div class="scan-label">SCANNING</div>
+      <div class="scan-sub" id="scanSubLabel">FETCHING TERRAIN DATA...</div>
+    </div>
+    <div class="legend">
+      <div class="legend-title">ENCLOSURE SCORE</div>
+      <div class="legend-row"><div class="legend-dot"></div> HIGH (80–100)</div>
+      <div class="legend-row"><div class="legend-dot mid"></div> MED (50–79)</div>
+      <div class="legend-row"><div class="legend-dot low"></div> LOW (&lt;50)</div>
+    </div>
+    <div class="poi-panel" id="poiPanel">
+      <div class="poi-panel-title">NEARBY SUPPLY</div>
+      <label class="poi-toggle" data-poi="guns"><input type="checkbox" onchange="togglePOI('guns')"><span class="poi-dot" style="background:#ff4444"></span><span class="poi-label">GUN SHOPS</span></label>
+      <label class="poi-toggle" data-poi="grocery"><input type="checkbox" onchange="togglePOI('grocery')"><span class="poi-dot" style="background:#44ff88"></span><span class="poi-label">GROCERY</span></label>
+      <label class="poi-toggle" data-poi="gas"><input type="checkbox" onchange="togglePOI('gas')"><span class="poi-dot" style="background:#ffaa22"></span><span class="poi-label">GAS STATIONS</span></label>
+      <label class="poi-toggle" data-poi="camping"><input type="checkbox" onchange="togglePOI('camping')"><span class="poi-dot" style="background:#22ccff"></span><span class="poi-label">CAMPING GEAR</span></label>
+      <label class="poi-toggle" data-poi="boats"><input type="checkbox" onchange="togglePOI('boats')"><span class="poi-dot" style="background:#8866ff"></span><span class="poi-label">BOAT RENTAL</span></label>
+      <label class="poi-toggle" data-poi="cars"><input type="checkbox" onchange="togglePOI('cars')"><span class="poi-dot" style="background:#ff66aa"></span><span class="poi-label">CAR RENTAL</span></label>
+    </div>
+  </div>
+
+  <div class="sidebar" id="sidebar">
+    <div class="sheet-handle" id="sheetHandle"></div>
+    <button class="sidebar-toggle" id="sidebarToggle" onclick="toggleSidebar()" title="Toggle panel">
+      <svg width="10" height="14" viewBox="0 0 10 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <polyline points="7,1 2,7 7,13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <div class="sidebar-header">CANDIDATE SITES — <span id="siteCount">0</span> FOUND</div>
+    <div class="filter-row">
+      <label>MIN SCORE</label>
+      <input type="range" class="filter-slider" id="scoreFilter" min="0" max="100" value="0" oninput="applyFilter()">
+      <span class="filter-val" id="filterVal">0</span>
+    </div>
+    <div class="results-list" id="resultsList">
+      <div class="empty-state">
+        <span class="big">DARK</span>
+        No scan data.<br>Select a region and run scan.
+      </div>
+    </div>
+    <div class="log-panel" id="logPanel"></div>
+  </div>
+</div>
+
+<button class="fab-run" id="fabRun" onclick="runFromHere()">RUN!</button>
+
+<script>
+// ─── REGION BOUNDING BOXES ──────────────────────────────────────────────────
+const REGIONS = {
+  // Maine
+  maine_west:     { name: 'Western Maine Highlands',  bounds: [[44.8, -70.8], [45.8, -69.8]], center: [45.3, -70.3],  zoom: 10 },
+  maine_north:    { name: 'Northern Maine Woods',     bounds: [[46.0, -69.8], [47.2, -68.5]], center: [46.6, -69.15], zoom: 9  },
+  maine_downeast: { name: 'Downeast & Acadia, ME',    bounds: [[44.2, -68.5], [44.8, -67.5]], center: [44.5, -68.0],  zoom: 10 },
+  maine_midcoast: { name: 'Midcoast Hills, ME',       bounds: [[43.9, -69.8], [44.5, -69.0]], center: [44.2, -69.4],  zoom: 10 },
+  // New Hampshire
+  nh_whites:      { name: 'White Mountains, NH',      bounds: [[43.9, -71.8], [44.5, -71.0]], center: [44.2, -71.4],  zoom: 10 },
+  nh_monadnock:   { name: 'Monadnock Region, NH',     bounds: [[42.7, -72.3], [43.2, -71.7]], center: [42.95, -72.0], zoom: 11 },
+  nh_lakes:       { name: 'Lakes Region, NH',         bounds: [[43.4, -71.8], [43.9, -71.1]], center: [43.65, -71.45],zoom: 10 },
+  // Vermont
+  vt_green:       { name: 'Green Mountains, VT',      bounds: [[43.5, -73.2], [44.5, -72.4]], center: [44.0, -72.8],  zoom: 10 },
+  vt_northeast:   { name: 'Northeast Kingdom, VT',    bounds: [[44.5, -72.2], [45.0, -71.5]], center: [44.75, -71.85],zoom: 10 },
+  // Massachusetts
+  ma_berkshires:  { name: 'Berkshires, MA',            bounds: [[42.1, -73.4], [42.7, -72.9]], center: [42.4, -73.15], zoom: 11 },
+  ma_centralhi:   { name: 'Central Highlands, MA',    bounds: [[42.3, -72.3], [42.7, -71.8]], center: [42.5, -72.05], zoom: 11 },
+  ma_bluehills:   { name: 'Blue Hills & SE, MA',      bounds: [[42.0, -71.3], [42.3, -70.8]], center: [42.15, -71.05],zoom: 12 },
+  // Connecticut
+  ct_litchfield:  { name: 'Litchfield Hills, CT',     bounds: [[41.6, -73.4], [42.0, -72.8]], center: [41.8, -73.1],  zoom: 11 },
+  ct_valley:      { name: 'CT River Valley, CT',      bounds: [[41.3, -72.8], [41.8, -72.3]], center: [41.55, -72.55],zoom: 11 },
+  // Rhode Island
+  ri_west:        { name: 'Western RI Woods',         bounds: [[41.4, -71.9], [41.8, -71.5]], center: [41.6, -71.7],  zoom: 12 },
+  // New York
+  adirondacks:    { name: 'Adirondacks, NY',          bounds: [[43.5, -74.8], [44.6, -73.6]], center: [44.05, -74.2], zoom: 10 },
+  catskills:      { name: 'Catskills, NY',            bounds: [[41.8, -74.7], [42.4, -73.9]], center: [42.1, -74.3],  zoom: 10 },
+};
+
+// ─── MAP INIT ────────────────────────────────────────────────────────────────
+const map = L.map('map', { zoomControl: false }).setView([44.33, -74.13], 9);
+const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OSM contributors', maxZoom: 18, className: 'tiles-osm'
+});
+const satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  attribution: 'Tiles &copy; Esri', maxZoom: 18, className: 'tiles-sat'
+});
+let currentTileMode = 'map';
+osmLayer.addTo(map);
+L.control.zoom({ position: 'topright' }).addTo(map);
+
+function toggleTileMode() {
+  if (currentTileMode === 'map') {
+    map.removeLayer(osmLayer);
+    satLayer.addTo(map);
+    currentTileMode = 'sat';
+  } else {
+    map.removeLayer(satLayer);
+    osmLayer.addTo(map);
+    currentTileMode = 'map';
+  }
+  document.getElementById('tileToggle').textContent = currentTileMode === 'map' ? 'MAP' : 'SAT';
+}
+
+let markerLayer = L.layerGroup().addTo(map);
+let activeCardIndex = null;
+let currentRegion = null;
+let lastScoredResults = []; // store full results for filtering
+
+// ─── SOUND EFFECTS (Web Audio API) ──────────────────────────────────────────
+const SoundFX = (() => {
+  let ctx = null;
+  let muted = false;
+
+  function getCtx() {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+
+  function scanCrackle() {
+    if (muted) return;
+    const ac = getCtx();
+    const duration = 0.4;
+    const bufSize = ac.sampleRate * duration;
+    const buf = ac.createBuffer(1, bufSize, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+
+    const noise = ac.createBufferSource();
+    noise.buffer = buf;
+
+    const filter = ac.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 2000;
+    filter.Q.value = 0.8;
+
+    const gain = ac.createGain();
+    const now = ac.currentTime;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.3, now + 0.02);
+    gain.gain.linearRampToValueAtTime(0.15, now + 0.15);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    noise.connect(filter).connect(gain).connect(ac.destination);
+    noise.start(now);
+    noise.stop(now + duration);
+
+    // Squelch tone
+    const squelch = ac.createOscillator();
+    squelch.frequency.value = 1200;
+    const sqGain = ac.createGain();
+    sqGain.gain.setValueAtTime(0.15, now);
+    sqGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    squelch.connect(sqGain).connect(ac.destination);
+    squelch.start(now);
+    squelch.stop(now + 0.08);
+  }
+
+  function sirenWail() {
+    if (muted) return;
+    const ac = getCtx();
+    const now = ac.currentTime;
+
+    function whoop(t) {
+      const osc = ac.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(400, t);
+      osc.frequency.exponentialRampToValueAtTime(1200, t + 0.15);
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.2, t);
+      gain.gain.linearRampToValueAtTime(0.25, t + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      osc.connect(gain).connect(ac.destination);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    }
+
+    whoop(now);
+    whoop(now + 0.22);
+  }
+
+  function toggleMute() { muted = !muted; return muted; }
+  function isMuted() { return muted; }
+
+  return { scanCrackle, sirenWail, toggleMute, isMuted };
+})();
+
+function handleMuteToggle() {
+  const isMuted = SoundFX.toggleMute();
+  const btn = document.getElementById('muteBtn');
+  btn.textContent = isMuted ? '🔇' : '🔊';
+  btn.classList.toggle('muted', isMuted);
+}
+
+// Clicking the map background zooms back out to region overview
+map.on('click', () => {
+  if (activeCardIndex === null || !currentRegion) return;
+  activeCardIndex = null;
+  document.querySelectorAll('.result-card').forEach(c => c.classList.remove('active'));
+  map.flyToBounds(currentRegion.bounds, { animate: true, duration: 1.2, padding: [40, 40] });
+});
+
+// Auto-scan on load so sites are immediately visible (skip flyToBounds)
+let isInitialScan = true;
+window.addEventListener('load', () => runScan());
+document.getElementById('regionSelect').addEventListener('change', () => runScan());
+
+// ─── LOGGING ─────────────────────────────────────────────────────────────────
+function log(msg, type = '') {
+  const panel = document.getElementById('logPanel');
+  const now = new Date();
+  const t = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}:${now.getSeconds().toString().padStart(2,'0')}`;
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  line.innerHTML = `<span class="log-time">${t}</span><span class="log-msg ${type}">${msg}</span>`;
+  panel.appendChild(line);
+  panel.scrollTop = panel.scrollHeight;
+}
+
+// ─── ELEVATION FETCH via Open-Meteo (Copernicus DEM 90m) ─────────────────────
+async function fetchElevations(points) {
+  // Open-Meteo accepts comma-separated lat/lng arrays, batch up to 100
+  const chunks = [];
+  for (let i = 0; i < points.length; i += 100) chunks.push(points.slice(i, i + 100));
+
+  const results = [];
+  for (const chunk of chunks) {
+    const lats = chunk.map(p => p.lat).join(',');
+    const lngs = chunk.map(p => p.lng).join(',');
+    const url = `https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.elevation) results.push(...data.elevation.map(e => e ?? 0));
+    await new Promise(r => setTimeout(r, 200)); // rate limit courtesy
+  }
+  return results;
+}
+
+// ─── LAND COVER FETCH via Overpass (forest/wood areas) ───────────────────────
+async function fetchForestCoverage(region) {
+  const [sw, ne] = region.bounds;
+  const bbox = `${sw[0]},${sw[1]},${ne[0]},${ne[1]}`;
+  const query = `[out:json][timeout:25];
+    (
+      way["landuse"="forest"](${bbox});
+      way["natural"="wood"](${bbox});
+      relation["landuse"="forest"](${bbox});
+    );
+    out geom;`;
+
+  const endpoints = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+  ];
+  const encoded = encodeURIComponent(query);
+
+  for (const ep of endpoints) {
+    try {
+      const res = await fetch(`${ep}?data=${encoded}`, { signal: AbortSignal.timeout(15000) });
+      if (!res.ok) continue;
+      const data = await res.json();
+      return data.elements || [];
+    } catch { /* try next mirror */ }
+  }
+  throw new Error('All Overpass mirrors failed');
+}
+
+// ─── POINT-IN-POLYGON (ray casting) ─────────────────────────────────────────
+function pointInPolygon(point, polygon) {
+  let inside = false;
+  const { lat, lng } = point;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const xi = polygon[i].lon, yi = polygon[i].lat;
+    const xj = polygon[j].lon, yj = polygon[j].lat;
+    const intersect = ((yi > lat) !== (yj > lat)) &&
+      (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function isInForest(point, forestElements) {
+  for (const el of forestElements) {
+    if (el.type === 'way' && el.geometry) {
+      if (pointInPolygon(point, el.geometry)) return true;
+    }
+  }
+  return false;
+}
+
+// Sample forest coverage as a 0-1 gradient instead of binary
+function forestDensity(point, forestElements) {
+  if (forestElements.length === 0) return 0;
+  // Check center + 8 sample points in a ~150m radius
+  const offsets = [
+    [0,0],[0.0015,0],[-0.0015,0],[0,0.0015],[0,-0.0015],
+    [0.001,0.001],[-0.001,0.001],[0.001,-0.001],[-0.001,-0.001]
+  ];
+  let hits = 0;
+  for (const [dlat, dlng] of offsets) {
+    if (isInForest({ lat: point.lat + dlat, lng: point.lng + dlng }, forestElements)) hits++;
+  }
+  return hits / offsets.length;
+}
+
+// ─── CONCAVITY SCORE ─────────────────────────────────────────────────────────
+// For each candidate, fetch its elevation and neighbors.
+// A hollow is lower than most of its neighbors → high concavity.
+function concavityScore(centerElev, neighborElevs) {
+  const avg = neighborElevs.reduce((a, b) => a + b, 0) / neighborElevs.length;
+  const diff = avg - centerElev; // positive = center is lower (hollow)
+  // Count how many neighbors are higher (directional enclosure)
+  const higherCount = neighborElevs.filter(e => e > centerElev).length;
+  const enclosureRatio = higherCount / neighborElevs.length; // 0-1
+  // Depth component: 8m diff = half, 25m = max. Smooth curve.
+  const depthScore = Math.min(Math.max(diff / 25, 0), 1);
+  // Blend depth (60%) with directional enclosure (40%) for varied output
+  return depthScore * 0.6 + enclosureRatio * 0.4;
+}
+
+// ─── GENERATE CANDIDATE GRID ─────────────────────────────────────────────────
+function generateCandidates(region, count = 36) {
+  const [sw, ne] = region.bounds;
+  const latRange = ne[0] - sw[0];
+  const lngRange = ne[1] - sw[1];
+  const candidates = [];
+  // stratified random sampling across the region
+  const cols = Math.ceil(Math.sqrt(count * (lngRange / latRange)));
+  const rows = Math.ceil(count / cols);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (candidates.length >= count) break;
+      const lat = sw[0] + (r + 0.3 + Math.random() * 0.4) * (latRange / rows);
+      const lng = sw[1] + (c + 0.3 + Math.random() * 0.4) * (lngRange / cols);
+      candidates.push({ lat, lng });
+    }
+  }
+  return candidates.slice(0, count);
+}
+
+// For each candidate, generate 8 neighbor points at ~300m offset
+function neighborPoints(pt, offsetDeg = 0.003) {
+  const dirs = [
+    [1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]
+  ];
+  return dirs.map(([dlat, dlng]) => ({ lat: pt.lat + dlat * offsetDeg, lng: pt.lng + dlng * offsetDeg }));
+}
+
+// ─── MAIN SCAN ───────────────────────────────────────────────────────────────
+async function runScan() {
+  const regionKey = document.getElementById('regionSelect').value;
+  const region = REGIONS[regionKey];
+  const btn = document.getElementById('scanBtn');
+  const overlay = document.getElementById('scanOverlay');
+  const sub = document.getElementById('scanSubLabel');
+
+  const fab = document.getElementById('fabRun');
+  btn.disabled = true;
+  if (fab) fab.disabled = true;
+  overlay.classList.add('active');
+  markerLayer.clearLayers();
+  document.getElementById('resultsList').innerHTML = '';
+  document.getElementById('siteCount').textContent = '0';
+  document.getElementById('logPanel').innerHTML = '';
+  currentRegion = region;
+  activeCardIndex = null;
+  if (window.innerWidth <= 640 && typeof setSheetState === 'function') setSheetState(0);
+
+  // Fly to region (skip on initial load to keep Saranac Lake view)
+  if (!isInitialScan) {
+    map.flyToBounds(region.bounds, { duration: 1.2, padding: [40, 40] });
+  }
+  isInitialScan = false;
+
+  log(`Scanning ${region.name}...`);
+
+  // 1. Forest coverage
+  const scanPhrases = ['SCOURING CRIMINAL DATABASES...', 'ASSESSING HIDEY-HOLES...', 'IDENTIFYING STASH SPOTS...'];
+  sub.textContent = scanPhrases[Math.floor(Math.random() * scanPhrases.length)];
+  log('Querying Overpass API for forest/wood coverage...');
+  let forestElements = [];
+  try {
+    forestElements = await fetchForestCoverage(region);
+    log(`Found ${forestElements.length} forest polygons`, 'ok');
+  } catch (e) {
+    log('Overpass fetch failed, using terrain-only scoring', 'warn');
+  }
+
+  // 2. Generate candidates
+  sub.textContent = 'GENERATING CANDIDATE GRID...';
+  const candidates = generateCandidates(region, 30);
+  log(`Generated ${candidates.length} candidate points`);
+
+  // 3. Fetch elevations (center + 8 neighbors each)
+  sub.textContent = 'FETCHING ELEVATION DATA...';
+  log('Requesting SRTM elevation data from OpenTopoData...');
+  const allPoints = [];
+  candidates.forEach(pt => {
+    allPoints.push(pt);
+    allPoints.push(...neighborPoints(pt));
+  });
+
+  let elevations = [];
+  try {
+    elevations = await fetchElevations(allPoints);
+    log(`Received ${elevations.length} elevation readings`, 'ok');
+  } catch (e) {
+    log('Elevation fetch failed, using random terrain simulation', 'warn');
+    elevations = allPoints.map(() => 300 + Math.random() * 400);
+  }
+
+  // 4. Score each candidate
+  sub.textContent = 'SCORING CANDIDATES...';
+  log('Computing enclosure scores...');
+
+  const scored = candidates.map((pt, i) => {
+    const base = i * 9;
+    const centerElev = elevations[base] ?? 300;
+    const neighbors = elevations.slice(base + 1, base + 9);
+    const concavity = concavityScore(centerElev, neighbors.length ? neighbors : [centerElev + 5]);
+    const forest = forestDensity(pt, forestElements);
+
+    // Ruggedness from neighbor elevation spread
+    const spread = neighbors.length
+      ? Math.max(...neighbors) - Math.min(...neighbors)
+      : 0;
+    const ruggedness = Math.min(spread / 40, 1); // 40m spread = max
+
+    // Weighted composite
+    const score = Math.round((concavity * 0.45 + forest * 0.35 + ruggedness * 0.20) * 100);
+
+    return { pt, score, concavity, forest, ruggedness, elevation: centerElev };
+  });
+
+  // Sort by score desc, take top 10
+  scored.sort((a, b) => b.score - a.score);
+  const top = scored.slice(0, 10);
+  lastScoredResults = top;
+
+  log(`Top candidate score: ${top[0]?.score ?? '--'}/100`, 'ok');
+
+  // Reset filter slider
+  document.getElementById('scoreFilter').value = 0;
+  document.getElementById('filterVal').textContent = '0';
+
+  // 5. Render results
+  overlay.classList.remove('active');
+  btn.disabled = false;
+  if (fab) fab.disabled = false;
+  document.getElementById('siteCount').textContent = top.length;
+  document.getElementById('statusBar').innerHTML = `${region.name}<br><span class="live">● SCAN COMPLETE</span>`;
+
+  renderResults(top);
+  if (window.innerWidth <= 640 && typeof setSheetState === 'function') setSheetState(1);
+}
+
+// ─── RENDER RESULTS ──────────────────────────────────────────────────────────
+function renderResults(sites) {
+  const list = document.getElementById('resultsList');
+  list.innerHTML = '';
+  markerLayer.clearLayers();
+
+  sites.forEach((site, i) => {
+    // Sidebar card
+    const card = document.createElement('div');
+    card.className = 'result-card';
+    card.innerHTML = `
+      <div class="card-rank">${String(i+1).padStart(2,'0')}</div>
+      <div class="card-label">HIDING SPOT</div>
+      <div class="card-score">${site.score}<span>/100</span></div>
+      <div class="card-coords">${site.pt.lat.toFixed(4)}°N  ${Math.abs(site.pt.lng).toFixed(4)}°W  ·  ${Math.round(site.elevation)}m</div>
+      <div class="score-bar-wrap">
+        ${scoreRow('CONCAVITY', Math.round(site.concavity*100))}
+        ${scoreRow('CANOPY', Math.round(site.forest*100))}
+        ${scoreRow('RUGGEDNESS', Math.round(site.ruggedness*100))}
+      </div>
+    `;
+    card.addEventListener('click', () => {
+      document.querySelectorAll('.result-card').forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
+      map.flyTo([site.pt.lat, site.pt.lng], 12, { animate: true, duration: 1.0 });
+      activeCardIndex = i;
+      if (window.innerWidth <= 640 && typeof setSheetState === 'function') setSheetState(0);
+    });
+    list.appendChild(card);
+
+    // Animate bars after append
+    setTimeout(() => {
+      card.querySelectorAll('.score-bar-fill').forEach(bar => {
+        bar.style.width = bar.dataset.width;
+      });
+    }, 50 + i * 60);
+
+    // Map marker — score-based green: vivid for high, muted for low
+    const t = Math.max(0, Math.min(1, (site.score - 30) / 60)); // normalize 30-90 → 0-1
+    const g = Math.round(120 + t * 135);  // green channel: 120 (muted) → 255 (vivid)
+    const r = Math.round(40 + (1 - t) * 50); // red: slight warmth for low scores
+    const b = Math.round(40 + (1 - t) * 30);
+    const markerColor = `rgb(${r},${g},${b})`;
+    const icon = L.divIcon({
+      html: `<div class="hideout-marker" style="border-color:${markerColor};color:${markerColor};background:rgba(${r},${g},${b},0.2);box-shadow:0 0 12px rgba(${r},${g},${b},0.3)">${i+1}</div>`,
+      className: '',
+      iconSize: [28, 28],
+      iconAnchor: [14, 14],
+    });
+    const marker = L.marker([site.pt.lat, site.pt.lng], { icon }).addTo(markerLayer);
+    marker.bindPopup(`
+      <div style="font-family:'Space Mono',monospace;font-size:10px;color:#4aff6e;background:#0a0c0a;padding:8px;border:1px solid #1e2a1e">
+        <strong>SITE #${i+1}</strong><br>
+        Score: ${site.score}/100<br>
+        Elev: ${Math.round(site.elevation)}m<br>
+        ${site.pt.lat.toFixed(5)}, ${site.pt.lng.toFixed(5)}<br>
+        <a href="https://www.google.com/maps/dir/?api=1&destination=${site.pt.lat},${site.pt.lng}&travelmode=driving"
+           target="_blank" rel="noopener"
+           style="display:inline-block;margin-top:6px;padding:4px 10px;background:#4aff6e;color:#0a0c0a;text-decoration:none;font-weight:bold;font-size:10px;border:none;cursor:pointer">HIDE HERE</a>
+        <a href="https://m.uber.com/ul/?action=setPickup&dropoff[latitude]=${site.pt.lat}&dropoff[longitude]=${site.pt.lng}&dropoff[nickname]=Hideout%20%23${i+1}"
+           target="_blank" rel="noopener"
+           style="display:inline-block;margin-top:6px;margin-left:4px;padding:4px 10px;background:#000;color:#fff;text-decoration:none;font-weight:bold;font-size:10px;border:1px solid #555;cursor:pointer">UBER HERE</a>
+      </div>
+    `, { className: 'dark-popup' });
+
+    // Clicking a marker zooms in and highlights its sidebar card
+    marker.on('click', () => {
+      map.flyTo([site.pt.lat, site.pt.lng], 12, { animate: true, duration: 1.0 });
+      document.querySelectorAll('.result-card').forEach(c => c.classList.remove('active'));
+      const cards = document.querySelectorAll('.result-card');
+      if (cards[i]) {
+        cards[i].classList.add('active');
+        cards[i].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      activeCardIndex = i;
+    });
+  });
+}
+
+// ─── SIDEBAR TOGGLE ──────────────────────────────────────────────────────────
+function toggleSidebar() {
+  const sidebar = document.getElementById('sidebar');
+  sidebar.classList.toggle('collapsed');
+  setTimeout(() => map.invalidateSize(), 310);
+}
+
+function scoreRow(label, val) {
+  return `
+    <div class="score-row">
+      <span class="score-label">${label}</span>
+      <div class="score-bar"><div class="score-bar-fill" style="width:0%" data-width="${val}%"></div></div>
+      <span class="score-val">${val}</span>
+    </div>
+  `;
+}
+
+// ─── FILTER BY SCORE ─────────────────────────────────────────────────────────
+function applyFilter() {
+  const min = parseInt(document.getElementById('scoreFilter').value);
+  document.getElementById('filterVal').textContent = min;
+  const filtered = lastScoredResults.filter(s => s.score >= min);
+  document.getElementById('siteCount').textContent = filtered.length;
+  renderResults(filtered);
+}
+
+// ─── RUN! 5-0 COMIN' — GEOLOCATION NEAREST BEST SPOT ────────────────────────
+async function runFromHere() {
+  const btn = document.getElementById('runBtn');
+  const fab = document.getElementById('fabRun');
+  btn.disabled = true;
+  btn.textContent = 'LOCATING...';
+  if (fab) fab.disabled = true;
+  if (navigator.vibrate) navigator.vibrate(200);
+  SoundFX.sirenWail();
+  const statusBar = document.getElementById('statusBar');
+  statusBar.innerHTML = `GPS LOCATE<br><span class="live">● ACQUIRING</span>`;
+
+  try {
+    const pos = await new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: true, timeout: 15000
+      });
+    });
+
+    const userLat = pos.coords.latitude;
+    const userLng = pos.coords.longitude;
+
+    // Find closest region to user
+    let bestRegionKey = null;
+    let bestDist = Infinity;
+    for (const [key, r] of Object.entries(REGIONS)) {
+      const cLat = (r.bounds[0][0] + r.bounds[1][0]) / 2;
+      const cLng = (r.bounds[0][1] + r.bounds[1][1]) / 2;
+      const d = Math.hypot(userLat - cLat, userLng - cLng);
+      if (d < bestDist) { bestDist = d; bestRegionKey = key; }
+    }
+
+    // Set region and run scan
+    document.getElementById('regionSelect').value = bestRegionKey;
+    btn.textContent = 'SCANNING...';
+    statusBar.innerHTML = `${REGIONS[bestRegionKey].name}<br><span class="live">● SCANNING NEARBY</span>`;
+
+    await runScan();
+
+    // After scan, pick the closest top site to the user
+    if (lastScoredResults.length > 0) {
+      let closestIdx = 0;
+      let closestDist = Infinity;
+      lastScoredResults.forEach((site, i) => {
+        const d = Math.hypot(userLat - site.pt.lat, userLng - site.pt.lng);
+        if (d < closestDist) { closestDist = d; closestIdx = i; }
+      });
+
+      const best = lastScoredResults[closestIdx];
+      const distKm = (closestDist * 111).toFixed(1); // rough deg-to-km
+
+      // Zoom to it and highlight
+      map.flyTo([best.pt.lat, best.pt.lng], 12, { animate: true, duration: 1.2 });
+      const cards = document.querySelectorAll('.result-card');
+      if (cards[closestIdx]) {
+        cards[closestIdx].classList.add('active');
+        cards[closestIdx].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+
+      statusBar.innerHTML = `GO! ~${distKm} km away<br><span class="live">● SITE #${closestIdx + 1} — SCORE ${best.score}</span>`;
+    }
+  } catch (err) {
+    statusBar.innerHTML = `GPS FAILED<br><span style="color:var(--warn)">${err.message || 'Location denied'}</span>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "RUN! 5-0 COMIN'";
+    if (fab) fab.disabled = false;
+  }
+}
+
+// ─── POI SYSTEM ─────────────────────────────────────────────────────────────
+const POI_CATEGORIES = {
+  guns:    { label: 'Gun Shops',     color: '#ff4444', icon: '🔫', query: '["shop"="weapons"]["shop"="hunting"]["shop"="guns"]["shop"="firearms"]' },
+  grocery: { label: 'Grocery',       color: '#44ff88', icon: '🛒', query: '["shop"="supermarket"]["shop"="grocery"]["shop"="convenience"]' },
+  gas:     { label: 'Gas Stations',  color: '#ffaa22', icon: '⛽', query: '["amenity"="fuel"]' },
+  camping: { label: 'Camping Gear',  color: '#22ccff', icon: '🏕', query: '["shop"="outdoor"]["shop"="sports"]' },
+  boats:   { label: 'Boat Rental',   color: '#8866ff', icon: '🚤', query: '["amenity"="boat_rental"]["shop"="boat"]["leisure"="marina"]' },
+  cars:    { label: 'Car Rental',    color: '#ff66aa', icon: '🚗', query: '["amenity"="car_rental"]' },
+};
+
+const poiLayers = {};    // key → L.layerGroup
+const poiCache = {};     // key → fetched data (per viewport hash)
+
+function getViewportBBox() {
+  const b = map.getBounds();
+  return `${b.getSouth().toFixed(3)},${b.getWest().toFixed(3)},${b.getNorth().toFixed(3)},${b.getEast().toFixed(3)}`;
+}
+
+async function fetchPOIs(category) {
+  const cat = POI_CATEGORIES[category];
+  const bbox = getViewportBBox();
+  // Build Overpass query — each tag filter is a separate node/way query
+  const tagFilters = cat.query.match(/\["[^"]+?"="[^"]+?"\]/g) || [];
+  const queries = tagFilters.map(f =>
+    `node${f}(${bbox});way${f}(${bbox});`
+  ).join('\n');
+
+  const overpass = `[out:json][timeout:15];(\n${queries}\n);out center;`;
+  const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(overpass)}`;
+  const res = await fetch(url);
+  const data = await res.json();
+  return (data.elements || []).map(el => ({
+    lat: el.lat ?? el.center?.lat,
+    lng: el.lon ?? el.center?.lon,
+    name: el.tags?.name || cat.label,
+    addr: el.tags?.['addr:street'] ? `${el.tags['addr:housenumber'] || ''} ${el.tags['addr:street']}`.trim() : '',
+  })).filter(p => p.lat && p.lng);
+}
+
+async function togglePOI(category) {
+  const toggle = document.querySelector(`.poi-toggle[data-poi="${category}"]`);
+  const checkbox = toggle.querySelector('input');
+
+  if (!checkbox.checked) {
+    // Remove layer
+    if (poiLayers[category]) {
+      map.removeLayer(poiLayers[category]);
+      delete poiLayers[category];
+    }
+    return;
+  }
+
+  // Show loading indicator
+  let loader = toggle.querySelector('.poi-loading');
+  if (!loader) {
+    loader = document.createElement('span');
+    loader.className = 'poi-loading';
+    loader.textContent = '...';
+    toggle.appendChild(loader);
+  }
+
+  try {
+    const pois = await fetchPOIs(category);
+    const cat = POI_CATEGORIES[category];
+    const layer = L.layerGroup();
+
+    pois.forEach(poi => {
+      const icon = L.divIcon({
+        html: `<div class="poi-marker" style="background:${cat.color};border-color:${cat.color}"></div>`,
+        className: '',
+        iconSize: [12, 12],
+        iconAnchor: [6, 6],
+      });
+      const marker = L.marker([poi.lat, poi.lng], { icon }).addTo(layer);
+      marker.bindPopup(`
+        <div style="font-family:'Space Mono',monospace;font-size:10px;color:${cat.color};background:#0a0c0a;padding:8px;border:1px solid #1e2a1e">
+          <strong>${poi.name}</strong><br>
+          <span style="color:#5a6e5a">${cat.label}</span>
+          ${poi.addr ? `<br><span style="color:#5a6e5a">${poi.addr}</span>` : ''}
+        </div>
+      `, { className: 'dark-popup' });
+    });
+
+    // Remove old layer if exists, add new
+    if (poiLayers[category]) map.removeLayer(poiLayers[category]);
+    poiLayers[category] = layer;
+    layer.addTo(map);
+
+    log(`Loaded ${pois.length} ${cat.label.toLowerCase()}`, 'ok');
+  } catch (e) {
+    log(`Failed to load ${POI_CATEGORIES[category].label}`, 'warn');
+    checkbox.checked = false;
+  } finally {
+    if (loader) loader.remove();
+  }
+}
+
+// Keep POI panel position in sync with sidebar collapse
+const sidebarEl = document.getElementById('sidebar');
+const poiPanelEl = document.getElementById('poiPanel');
+new MutationObserver(() => {
+  poiPanelEl.classList.toggle('sidebar-collapsed', sidebarEl.classList.contains('collapsed'));
+}).observe(sidebarEl, { attributes: true, attributeFilter: ['class'] });
+
+// Refresh active POI layers when map moves significantly
+map.on('moveend', () => {
+  Object.keys(poiLayers).forEach(cat => {
+    const checkbox = document.querySelector(`.poi-toggle[data-poi="${cat}"] input`);
+    if (checkbox?.checked) togglePOI(cat).then(() => { checkbox.checked = true; });
+  });
+});
+
+// ─── BOTTOM SHEET (MOBILE) ──────────────────────────────────────────────────
+// States: 0 = collapsed (just handle visible), 1 = peek (shows header + a few cards), 2 = open (full)
+var setSheetState; // global so runScan/renderResults can call it
+(function() {
+  if (window.innerWidth > 640) return; // skip on desktop
+
+  const sheet = document.getElementById('sidebar');
+  const handle = document.getElementById('sheetHandle');
+  let state = 0; // start collapsed
+
+  setSheetState = function(s) {
+    state = s;
+    sheet.classList.remove('sheet-peek', 'sheet-open', 'collapsed');
+    if (state === 1) sheet.classList.add('sheet-peek');
+    else if (state === 2) sheet.classList.add('sheet-open');
+  };
+
+  // Tap handle to cycle states
+  handle.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setSheetState((state + 1) % 3);
+  });
+
+  // Swipe on handle
+  let startY = 0;
+  handle.addEventListener('touchstart', (e) => {
+    startY = e.touches[0].clientY;
+  }, { passive: true });
+
+  handle.addEventListener('touchend', (e) => {
+    const dy = e.changedTouches[0].clientY - startY;
+    if (Math.abs(dy) < 20) return; // too small, let click handle it
+    if (dy < -30) {
+      // Swipe up — open more
+      setSheetState(Math.min(state + 1, 2));
+    } else if (dy > 30) {
+      // Swipe down — collapse more
+      setSheetState(Math.max(state - 1, 0));
+    }
+  }, { passive: true });
+
+  // Also allow swiping on the sidebar header area
+  const header = sheet.querySelector('.sidebar-header');
+  if (header) {
+    header.addEventListener('touchstart', (e) => { startY = e.touches[0].clientY; }, { passive: true });
+    header.addEventListener('touchend', (e) => {
+      const dy = e.changedTouches[0].clientY - startY;
+      if (dy < -30) setSheetState(Math.min(state + 1, 2));
+      else if (dy > 30) setSheetState(Math.max(state - 1, 0));
+    }, { passive: true });
+  }
+})();
+
+// Re-initialize sheet handler on resize (e.g. orientation change)
+window.addEventListener('resize', () => {
+  if (window.innerWidth <= 640 && typeof setSheetState !== 'function') {
+    location.reload(); // simplest way to re-init on orientation change to mobile
+  }
+});
+</script>
+</body>
+</html>

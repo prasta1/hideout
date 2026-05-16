@@ -18,7 +18,7 @@
     --warn: #ff6b35;
     --text: #c8d4c8;
     --text-dim: #5a6e5a;
-    --grid: rgba(74,255,110,0.04);
+    --grid: rgba(74,255,110,0.07);
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -67,7 +67,7 @@
   }
 
   .logo span {
-    color: var(--text-dim);
+    color: var(--text);
     font-size: 11px;
     font-family: 'Space Mono', monospace;
     letter-spacing: 2px;
@@ -110,23 +110,7 @@
   .scan-btn:active { transform: scale(0.98); }
   .scan-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-  .run-btn {
-    background: var(--warn);
-    color: #000;
-    border: none;
-    font-family: 'Bebas Neue', sans-serif;
-    font-size: 16px;
-    letter-spacing: 2px;
-    padding: 8px 20px;
-    cursor: pointer;
-    transition: opacity 0.2s, transform 0.1s;
-    white-space: nowrap;
-  }
-  .run-btn:hover { opacity: 0.85; }
-  .run-btn:active { transform: scale(0.98); }
-  .run-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-
-  .tile-toggle-btn {
+.tile-toggle-btn {
     background: var(--surface);
     border: 1px solid var(--border);
     color: var(--text);
@@ -252,7 +236,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 9px;
+    font-size: 10px;
     color: var(--text-dim);
     letter-spacing: 1px;
   }
@@ -300,14 +284,20 @@
   .results-list::-webkit-scrollbar-track { background: transparent; }
   .results-list::-webkit-scrollbar-thumb { background: var(--border); }
 
+  @keyframes cardIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
   .result-card {
     border: 1px solid var(--border);
     padding: 12px;
     margin-bottom: 8px;
     cursor: pointer;
-    transition: border-color 0.15s, background 0.15s;
+    transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
     position: relative;
     overflow: hidden;
+    animation: cardIn 0.2s ease both;
   }
 
   .result-card::before {
@@ -331,15 +321,25 @@
   .result-card.active {
     border-color: var(--accent);
     background: rgba(74,255,110,0.06);
+    box-shadow: inset 0 0 20px rgba(74,255,110,0.04), 0 0 12px rgba(74,255,110,0.08);
   }
   .result-card.active::before { transform: scaleY(1); }
 
+  .card-score.high {
+    text-shadow: 0 0 12px rgba(74,255,110,0.5);
+  }
+
   .card-rank {
     font-family: 'Bebas Neue', sans-serif;
-    font-size: 28px;
-    color: var(--accent-dim);
+    font-size: 72px;
+    color: var(--accent);
+    opacity: 0.07;
     line-height: 1;
-    float: right;
+    position: absolute;
+    right: 6px;
+    top: 0;
+    pointer-events: none;
+    user-select: none;
   }
 
   .card-label {
@@ -380,14 +380,14 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .score-label { color: var(--text-dim); width: 64px; flex-shrink: 0; }
 
   .score-bar {
     flex: 1;
-    height: 3px;
+    height: 5px;
     background: var(--border);
     position: relative;
     overflow: hidden;
@@ -421,7 +421,7 @@
   .log-panel {
     border-top: 1px solid var(--border);
     padding: 10px 14px;
-    font-size: 9px;
+    font-size: 10px;
     color: var(--text-dim);
     line-height: 1.8;
     max-height: 120px;
@@ -470,16 +470,45 @@
     pointer-events: all;
   }
 
-  .scan-ring {
-    width: 80px;
-    height: 80px;
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes markerPulse {
+    0%, 100% { box-shadow: 0 0 6px currentColor; }
+    50% { box-shadow: 0 0 18px currentColor, 0 0 32px currentColor; }
+  }
+
+  .scan-reticle {
+    position: relative;
+    width: 100px;
+    height: 100px;
+  }
+  .reticle-outer {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 1px dashed rgba(74,255,110,0.3);
+  }
+  .reticle-inner {
+    position: absolute;
+    inset: 14px;
     border-radius: 50%;
     border: 2px solid var(--accent);
     border-top-color: transparent;
-    animation: spin 1s linear infinite;
+    border-right-color: transparent;
+    animation: spin 0.8s linear infinite;
   }
+  .reticle-bracket {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+  }
+  .reticle-bracket.tl { top: 0; left: 0; border-top: 2px solid var(--accent); border-left: 2px solid var(--accent); }
+  .reticle-bracket.tr { top: 0; right: 0; border-top: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+  .reticle-bracket.bl { bottom: 0; left: 0; border-bottom: 2px solid var(--accent); border-left: 2px solid var(--accent); }
+  .reticle-bracket.br { bottom: 0; right: 0; border-bottom: 2px solid var(--accent); border-right: 2px solid var(--accent); }
 
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .hideout-marker.top {
+    animation: markerPulse 1.5s ease-in-out infinite;
+  }
 
   .scan-label {
     font-family: 'Bebas Neue', sans-serif;
@@ -609,12 +638,7 @@
     display: none;
   }
 
-  /* ─── FAB run button (hidden on desktop) ─── */
-  .fab-run {
-    display: none;
-  }
-
-  /* ─── MOBILE RESPONSIVE ─── */
+/* ─── MOBILE RESPONSIVE ─── */
   @media (max-width: 640px) {
     *, *::before, *::after { touch-action: manipulation; }
 
@@ -644,8 +668,7 @@
       padding: 8px 14px;
       font-size: 14px;
     }
-    .run-btn { display: none; }
-    .tile-toggle-btn {
+.tile-toggle-btn {
       min-height: 44px;
       font-size: 10px;
       padding: 6px 8px;
@@ -733,37 +756,7 @@
     }
     .log-panel { display: none; }
 
-    /* FAB — visible on mobile */
-    .fab-run {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: fixed;
-      bottom: 60px;
-      right: 16px;
-      width: 64px;
-      height: 64px;
-      border-radius: 50%;
-      background: var(--warn);
-      color: #000;
-      border: none;
-      font-family: 'Space Mono', monospace;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-      z-index: 1001;
-      box-shadow: 0 4px 16px rgba(255,170,34,0.5);
-      transition: opacity 0.2s, transform 0.2s;
-    }
-    .fab-run:active {
-      transform: scale(0.9);
-    }
-    .fab-run:disabled {
-      opacity: 0.4;
-      pointer-events: none;
-    }
-
-    /* Legend — reposition above sheet */
+/* Legend — reposition above sheet */
     .legend {
       bottom: 58px;
       left: 8px;
@@ -838,8 +831,7 @@
       </optgroup>
     </select>
     <button class="scan-btn" id="scanBtn" onclick="runScan()">SCAN REGION</button>
-    <button class="run-btn" id="runBtn" onclick="runFromHere()">RUN! 5-0 COMIN'</button>
-    <button class="tile-toggle-btn" id="tileToggle" onclick="toggleTileMode()">MAP</button>
+<button class="tile-toggle-btn" id="tileToggle" onclick="toggleTileMode()">MAP</button>
     <button class="mute-btn" id="muteBtn" onclick="handleMuteToggle()" title="Toggle sound">🔊</button>
   </div>
   <div class="status-bar" id="statusBar">
@@ -851,7 +843,14 @@
 <div class="main">
   <div id="map">
     <div class="scan-overlay" id="scanOverlay">
-      <div class="scan-ring"></div>
+      <div class="scan-reticle">
+        <div class="reticle-outer"></div>
+        <div class="reticle-inner"></div>
+        <div class="reticle-bracket tl"></div>
+        <div class="reticle-bracket tr"></div>
+        <div class="reticle-bracket bl"></div>
+        <div class="reticle-bracket br"></div>
+      </div>
       <div class="scan-label">SCANNING</div>
       <div class="scan-sub" id="scanSubLabel">FETCHING TERRAIN DATA...</div>
     </div>
@@ -887,15 +886,14 @@
     </div>
     <div class="results-list" id="resultsList">
       <div class="empty-state">
-        <span class="big">DARK</span>
-        No scan data.<br>Select a region and run scan.
+        <span class="big">GRID DARK</span>
+        No intel.<br>Select a region, initiate scan.
       </div>
     </div>
     <div class="log-panel" id="logPanel"></div>
   </div>
 </div>
 
-<button class="fab-run" id="fabRun" onclick="runFromHere()">RUN!</button>
 
 <script>
 // ─── REGION BOUNDING BOXES ──────────────────────────────────────────────────
@@ -1205,9 +1203,7 @@ async function runScan() {
   const overlay = document.getElementById('scanOverlay');
   const sub = document.getElementById('scanSubLabel');
 
-  const fab = document.getElementById('fabRun');
   btn.disabled = true;
-  if (fab) fab.disabled = true;
   overlay.classList.add('active');
   markerLayer.clearLayers();
   document.getElementById('resultsList').innerHTML = '';
@@ -1297,7 +1293,6 @@ async function runScan() {
   // 5. Render results
   overlay.classList.remove('active');
   btn.disabled = false;
-  if (fab) fab.disabled = false;
   document.getElementById('siteCount').textContent = top.length;
   document.getElementById('statusBar').innerHTML = `${region.name}<br><span class="live">● SCAN COMPLETE</span>`;
 
@@ -1315,10 +1310,11 @@ function renderResults(sites) {
     // Sidebar card
     const card = document.createElement('div');
     card.className = 'result-card';
+    card.style.animationDelay = (i * 60) + 'ms';
     card.innerHTML = `
       <div class="card-rank">${String(i+1).padStart(2,'0')}</div>
       <div class="card-label">HIDING SPOT</div>
-      <div class="card-score">${site.score}<span>/100</span></div>
+      <div class="card-score${site.score >= 75 ? ' high' : ''}">${site.score}<span>/100</span></div>
       <div class="card-coords">${site.pt.lat.toFixed(4)}°N  ${Math.abs(site.pt.lng).toFixed(4)}°W  ·  ${Math.round(site.elevation)}m</div>
       <div class="score-bar-wrap">
         ${scoreRow('CONCAVITY', Math.round(site.concavity*100))}
@@ -1349,7 +1345,7 @@ function renderResults(sites) {
     const b = Math.round(40 + (1 - t) * 30);
     const markerColor = `rgb(${r},${g},${b})`;
     const icon = L.divIcon({
-      html: `<div class="hideout-marker" style="border-color:${markerColor};color:${markerColor};background:rgba(${r},${g},${b},0.2);box-shadow:0 0 12px rgba(${r},${g},${b},0.3)">${i+1}</div>`,
+      html: `<div class="hideout-marker${i === 0 ? ' top' : ''}" style="border-color:${markerColor};color:${markerColor};background:rgba(${r},${g},${b},0.2);box-shadow:0 0 12px rgba(${r},${g},${b},0.3)">${i+1}</div>`,
       className: '',
       iconSize: [28, 28],
       iconAnchor: [14, 14],
@@ -1410,75 +1406,6 @@ function applyFilter() {
   renderResults(filtered);
 }
 
-// ─── RUN! 5-0 COMIN' — GEOLOCATION NEAREST BEST SPOT ────────────────────────
-async function runFromHere() {
-  const btn = document.getElementById('runBtn');
-  const fab = document.getElementById('fabRun');
-  btn.disabled = true;
-  btn.textContent = 'LOCATING...';
-  if (fab) fab.disabled = true;
-  if (navigator.vibrate) navigator.vibrate(200);
-  SoundFX.sirenWail();
-  const statusBar = document.getElementById('statusBar');
-  statusBar.innerHTML = `GPS LOCATE<br><span class="live">● ACQUIRING</span>`;
-
-  try {
-    const pos = await new Promise((resolve, reject) => {
-      navigator.geolocation.getCurrentPosition(resolve, reject, {
-        enableHighAccuracy: true, timeout: 15000
-      });
-    });
-
-    const userLat = pos.coords.latitude;
-    const userLng = pos.coords.longitude;
-
-    // Find closest region to user
-    let bestRegionKey = null;
-    let bestDist = Infinity;
-    for (const [key, r] of Object.entries(REGIONS)) {
-      const cLat = (r.bounds[0][0] + r.bounds[1][0]) / 2;
-      const cLng = (r.bounds[0][1] + r.bounds[1][1]) / 2;
-      const d = Math.hypot(userLat - cLat, userLng - cLng);
-      if (d < bestDist) { bestDist = d; bestRegionKey = key; }
-    }
-
-    // Set region and run scan
-    document.getElementById('regionSelect').value = bestRegionKey;
-    btn.textContent = 'SCANNING...';
-    statusBar.innerHTML = `${REGIONS[bestRegionKey].name}<br><span class="live">● SCANNING NEARBY</span>`;
-
-    await runScan();
-
-    // After scan, pick the closest top site to the user
-    if (lastScoredResults.length > 0) {
-      let closestIdx = 0;
-      let closestDist = Infinity;
-      lastScoredResults.forEach((site, i) => {
-        const d = Math.hypot(userLat - site.pt.lat, userLng - site.pt.lng);
-        if (d < closestDist) { closestDist = d; closestIdx = i; }
-      });
-
-      const best = lastScoredResults[closestIdx];
-      const distKm = (closestDist * 111).toFixed(1); // rough deg-to-km
-
-      // Zoom to it and highlight
-      map.flyTo([best.pt.lat, best.pt.lng], 12, { animate: true, duration: 1.2 });
-      const cards = document.querySelectorAll('.result-card');
-      if (cards[closestIdx]) {
-        cards[closestIdx].classList.add('active');
-        cards[closestIdx].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-
-      statusBar.innerHTML = `GO! ~${distKm} km away<br><span class="live">● SITE #${closestIdx + 1} — SCORE ${best.score}</span>`;
-    }
-  } catch (err) {
-    statusBar.innerHTML = `GPS FAILED<br><span style="color:var(--warn)">${err.message || 'Location denied'}</span>`;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "RUN! 5-0 COMIN'";
-    if (fab) fab.disabled = false;
-  }
-}
 
 // ─── POI SYSTEM ─────────────────────────────────────────────────────────────
 const POI_CATEGORIES = {
