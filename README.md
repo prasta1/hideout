@@ -1,6 +1,10 @@
 # hideout
 
-A single-page web app that scans terrain in the Northeast US and scores locations by natural concealment — hollows, forest canopy, and rugged terrain. Built as a fun side project.
+Pick a region of the Northeast US and HIDEOUT ranks the ten best places to disappear: deep hollows, dense canopy, rugged terrain. It uses real elevation and forest data.
+
+**Try it: [prasta1.github.io/hideout](https://prasta1.github.io/hideout/).** It runs in your browser, with nothing to install and no API keys.
+
+![HIDEOUT after scanning the Adirondacks: ten candidate sites on the map, ranked by enclosure score](docs/screenshot.jpg)
 
 ## What it does
 
@@ -41,7 +45,11 @@ The app fetches real geographic data for a selected region, generates a grid of 
 ```
 hideout/
 ├── README.md
+├── LICENSE
 ├── index.html            # entire app lives here
+├── docs/
+│   └── screenshot.jpg    # README screenshot
+├── hideout-ios/          # native SwiftUI iOS version
 └── .github/
     └── workflows/
         └── deploy.yml    # GitHub Pages deployment
@@ -105,3 +113,7 @@ GitHub Pages redeploys automatically within ~30 seconds.
 - Integrate NLCD (National Land Cover Database) for higher-resolution canopy data
 - Add more regions beyond the Northeast
 - Export candidate sites as GPX for use in mapping apps
+
+## License
+
+MIT. See [LICENSE](LICENSE). Map tiles and forest data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors; elevation data from [Open-Meteo](https://open-meteo.com) (Copernicus DEM).
